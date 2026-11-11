@@ -1,0 +1,16 @@
+name: astrbot_plugin_dafeiyu_dict
+display_name: 小鲸鱼的字典
+desc: 给小鲸鱼一本本地字典：查字、查词、查成语、查歇后语，还能给一段文字逐字标注读音。数据离线，不联网、不花钱。
+help: 她遇到不认识的字会自己查；直接问她「耄耋怎么念」「沆瀣一气是什么意思」也行
+version: 0.2.0
+author: zexuan604
+repo: https://github.com/f4890d/astrbot_plugin_dafeiyu_dict
+tags:
+  - 字典
+  - 查字
+  - 拼音
+  - 离线
+  - 工具
+support_platforms:
+  - aiocqhttp
+  - weixin_oc
