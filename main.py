@@ -64,8 +64,8 @@ class DafeiyuDict(Star):
             logger.error(f"[字典] {e}")
             return "字典文件不见了，我查不了，跟主人说一声。"
         except Exception as e:  # noqa: BLE001
-            logger.error(f"[字典] 查 {word!r} 出错: {e}")
-            return f"查「{word}」的时候出错了：{e}"
+            logger.error(f"[字典] 查词出错: {type(e).__name__}: {str(e)[:80]}")
+            return "查的时候出了点问题，这次没查到。换个写法再试一次，或者直接跟主人说。"
 
     @filter.llm_tool(name="read_aloud")
     async def read_aloud_tool(self, event: AstrMessageEvent, text: str) -> str:
@@ -80,8 +80,8 @@ class DafeiyuDict(Star):
             logger.error(f"[字典] {e}")
             return "字典文件不见了，我查不了，跟主人说一声。"
         except Exception as e:  # noqa: BLE001
-            logger.error(f"[字典] 注音出错: {e}")
-            return f"注音的时候出错了：{e}"
+            logger.error(f"[字典] 注音出错: {type(e).__name__}: {str(e)[:80]}")
+            return "注音这次没成，可能是字太生。你把那几句发我，我按单个字慢慢标。"
 
     @filter.llm_tool(name="find_word")
     async def find_word_tool(self, event: AstrMessageEvent, query: str) -> str:
@@ -98,8 +98,8 @@ class DafeiyuDict(Star):
             logger.error(f"[字典] {e}")
             return "字典文件不见了，我查不了，跟主人说一声。"
         except Exception as e:  # noqa: BLE001
-            logger.error(f"[字典] 反查 {query!r} 出错: {e}")
-            return f"反查「{query}」的时候出错了：{e}"
+            logger.error(f"[字典] 反查出错: {type(e).__name__}: {str(e)[:80]}")
+            return "反查这次没出结果。你把读音或意思再换个说法给我，我再试。"
 
     async def terminate(self):
         """插件卸载时调用。这里没有需要清理的东西。"""

@@ -46,8 +46,8 @@ def _connect(db) -> sqlite3.Connection:
 
 
 def toneless(text: str) -> str:
-    """拼音归一：hàng xiè -> hangxie；也接受 hang4 xie4、hànɡ 里的特殊字母。"""
-    s = str(text or "").translate(_LATIN_FIX)
+    """拼音归一：hàng xiè -> hangxie；也接受 hang4 xie4、hànɡ 里的特殊字母、lv→lü。"""
+    s = str(text or "").translate(_LATIN_FIX).replace("v", "ü").replace("V", "Ü")
     s = unicodedata.normalize("NFD", s)
     s = "".join(ch for ch in s if not unicodedata.combining(ch))
     s = re.sub(r"[0-9]", "", s)
@@ -160,7 +160,38 @@ def read_aloud(text: str, db=None, limit: int = 40) -> str:
 
 # ── 反向查：知道怎么说、想不起怎么写 ──────────────────────────────
 
-_PINYINISH = re.compile(r"^[A-Za-z\u00c0-\u024f0-9\s'’]+$")
+_PINYINISH = re.compile(r"^[A-Za-z\u00c0-\u024f\u0250-\u02af0-9\s'’]+$")
+
+# 反查用的全表索引：按 (库路径, 修改时间) 缓存，查过的不用每次重扫 14000 字 + 30000 成语。
+_INDEX_CACHE: dict[tuple[str, float], tuple[list, dict]] = {}
+
+
+def _pinyin_index(db):
+    """返回 (成语列表, 按读音分组的字表)；字表已按常用程度排好。"""
+    path = Path(db)
+    key = (str(path), path.stat().st_mtime)
+    got = _INDEX_CACHE.get(key)
+    if got is not None:
+        return got
+    conn = _connect(path)
+    try:
+        idioms_raw = conn.execute("SELECT word, pinyin, explanation FROM idioms").fetchall()
+        chars = conn.execute("SELECT word, pinyin, strokes FROM words").fetchall()
+        freq = dict(conn.execute("SELECT word, n FROM charfreq"))
+    finally:
+        conn.close()
+    idioms = [(w, py, ex, toneless(py or "")) for w, py, ex in idioms_raw]
+    by_py: dict[str, list] = {}
+    for w, py, st in chars:
+        k = toneless(py or "")
+        if k:
+            by_py.setdefault(k, []).append((w, int(st) if str(st).isdigit() else 99))
+    for lst in by_py.values():
+        lst.sort(key=lambda t: (-freq.get(t[0], 0), t[1]))
+    if len(_INDEX_CACHE) >= 4:
+        _INDEX_CACHE.clear()
+    _INDEX_CACHE[key] = (idioms, by_py)
+    return _INDEX_CACHE[key]
 
 
 def _char_brief(row, limit: int = 46) -> str:
@@ -175,41 +206,30 @@ def _char_brief(row, limit: int = 46) -> str:
 
 def find_word(query: str, db=None, limit: int = 8) -> str:
     """知道读音（或大概意思）但想不起是哪个字时用：按拼音或释义反查。"""
-    q = str(query or "").strip()
+    q = str(query or "").strip().strip('"“”\'‘’').strip()
     if not q:
         return "想找什么字？给我拼音，或者一句大概的意思。"
 
-    conn = _connect(db or DEFAULT_DB)
+    db_path = db or DEFAULT_DB
+    conn = _connect(db_path)
     try:
         if _PINYINISH.match(q) and toneless(q):
             syllables = [toneless(p) for p in re.split(r"[\s'’]+", q) if toneless(p)]
             flat = "".join(syllables)
+            idioms, by_py = _pinyin_index(db_path)
 
             # 1) 整串拼音正好是某条成语的读音（或是它开头）
-            rows = conn.execute("SELECT word, pinyin, explanation FROM idioms").fetchall()
-            exact = [r for r in rows if toneless(r[1]) == flat][:5]
+            exact = [r for r in idioms if r[3] == flat][:5]
             if exact:
                 out = [f"读音是「{q}」的成语："]
-                out += [f"{w}（{py}）：{_trim(ex, 50)}" for w, py, ex in exact]
+                out += [f"{w}（{py}）：{_trim(ex, 50)}" for w, py, ex, _ in exact]
                 return "\n".join(out)
             if len(syllables) >= 2 and len(flat) >= 4:
-                prefixed = [r for r in rows if toneless(r[1]).startswith(flat)][:4]
+                prefixed = [r for r in idioms if r[3].startswith(flat)][:4]
                 if prefixed:
                     out = [f"以「{q}」开头的成语："]
-                    out += [f"{w}（{py}）：{_trim(ex, 46)}" for w, py, ex in prefixed]
+                    out += [f"{w}（{py}）：{_trim(ex, 46)}" for w, py, ex, _ in prefixed]
                     return "\n".join(out)
-
-            chars = conn.execute(
-                "SELECT word, pinyin, strokes FROM words"
-            ).fetchall()
-            freq = dict(conn.execute("SELECT word, n FROM charfreq"))
-            by_py: dict[str, list] = {}
-            for w, py, st in chars:
-                key = toneless(py or "")
-                if key:
-                    by_py.setdefault(key, []).append((w, int(st) if str(st).isdigit() else 99))
-            for lst in by_py.values():
-                lst.sort(key=lambda t: (-freq.get(t[0], 0), t[1]))
 
             lines = [f"读音「{q}」可能是这些字（按常用程度排，最多十四个）："]
             found = False
@@ -230,7 +250,7 @@ def find_word(query: str, db=None, limit: int = 8) -> str:
             (f"%{q}%", max(1, int(limit))),
         ).fetchall()
         if rows:
-            rows.sort(key=lambda r: _rank(r[0]))
+            rows.sort(key=lambda r: (0 if r[0] in q else 1, _rank(r[0])))
             return f"释义里提到「{q}」的字：\n" + "\n".join(_char_brief(r, 60) for r in rows[:6])
 
         rows = conn.execute(

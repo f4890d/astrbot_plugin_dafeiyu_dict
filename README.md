@@ -51,6 +51,17 @@ python scripts/build_db.py        # 生成 ./data/dict.db（约 60 MB，40 秒�
 - 反查靠字频排序，极生僻的字仍可能排在候选之后。
 - 只支持简体数据源。
 
+
+## 自测
+
+只用标准库，不需要 AstrBot / pytest。查库的用例在找不到 `dict.db` 时自动跳过：
+
+```bash
+set DAFEIYU_DICT_DB=path\to\dict.db
+python test_lookup.py
+```
+
+覆盖：拼音归一（带调/数字调/IPA 字母 `ɡ`/`ü` 与 `v`）、反查（含带引号输入、成语、释义里的字排前）、`lookup_word`、`read_aloud`。
 ## 许可
 
 MIT，见 [LICENSE](LICENSE)。数据版权归 chinese-xinhua 项目所有，按其仓库声明使用。
